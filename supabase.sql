@@ -1,6 +1,6 @@
 -- WTM / What's the Move?
 -- Run this file in Supabase Dashboard -> SQL Editor.
--- It is safe to run more than once: policies are replaced and event seeds upsert.
+-- It is safe to run more than once: policies, functions, and the cleanup job are reconciled.
 
 -- -----------------------------------------------------------------------------
 -- Events shown throughout the app
@@ -18,9 +18,11 @@ create table if not exists public.events (
   starts_at timestamptz not null,
   ends_at timestamptz,
   price numeric(10, 2) not null default 0 check (price >= 0),
+  image_url text,
   image_theme text not null default 'sunset',
   latitude double precision,
   longitude double precision,
+  created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   constraint events_title_starts_at_key unique (title, starts_at),
   constraint events_end_after_start_check check (ends_at is null or ends_at >= starts_at)
@@ -28,9 +30,11 @@ create table if not exists public.events (
 
 -- Reconcile tables created by an earlier version of this script.
 alter table public.events add column if not exists ends_at timestamptz;
+alter table public.events add column if not exists image_url text;
 alter table public.events add column if not exists image_theme text not null default 'sunset';
+alter table public.events add column if not exists created_by uuid references auth.users(id) on delete set null;
 
-do $$
+
 begin
   if not exists (
     select 1 from pg_constraint
@@ -55,6 +59,7 @@ $$;
 
 create index if not exists events_starts_at_idx on public.events (starts_at);
 create index if not exists events_category_idx on public.events (category);
+create index if not exists events_created_by_idx on public.events (created_by);
 
 -- Private profile data associated with a Supabase Auth user.
 create table if not exists public.profiles (
@@ -64,8 +69,12 @@ create table if not exists public.profiles (
   city text not null default 'Rexburg',
   state text not null default 'ID',
   avatar_url text,
+  is_admin boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.profiles
+  add column if not exists is_admin boolean not null default false;
 
 -- Create a profile automatically when a user signs up.
 create or replace function public.handle_new_user()
@@ -94,6 +103,23 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- Return the current user's admin flag without exposing profile rows broadly.
+create or replace function public.current_user_is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select profiles.is_admin from public.profiles where profiles.id = auth.uid()),
+    false
+  );
+$$;
+
+revoke all on function public.current_user_is_admin() from public;
+grant execute on function public.current_user_is_admin() to authenticated;
+
 -- Events a user wants to remember.
 create table if not exists public.saved_events (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -113,32 +139,74 @@ create table if not exists public.event_attendance (
 create index if not exists saved_events_event_id_idx on public.saved_events (event_id);
 create index if not exists event_attendance_event_id_idx on public.event_attendance (event_id);
 
--- -----------------------------------------------------------------------------
--- Seed data used by the current WTM screens
--- -----------------------------------------------------------------------------
+-- Events are intentionally not seeded. Add them through the administrator UI.
 
-insert into public.events
-  (title, description, category, venue, address, city, state, starts_at, ends_at, price, image_theme, latitude, longitude)
-values
-  ('Rexburg Rooftop Sessions', 'Enjoy live music and spend the evening meeting new people.', 'MUSIC', 'The Cove', '220 S 2nd W', 'Rexburg', 'ID', '2026-10-23 20:00:00-06', '2026-10-23 22:00:00-06', 0, 'sunset', 43.8231, -111.7924),
-  ('Table Rock Campground Sunset Hike', 'Watch the sunset while exploring the outdoors.', 'OUTDOORS', 'Table Rock campground', 'Forest Road 217', 'Ririe', 'ID', '2026-10-24 18:00:00-06', '2026-10-24 20:30:00-06', 0, 'green', 43.5517, -111.7728),
-  ('Downtown Taco Walk', 'Explore local food and enjoy a walk through downtown.', 'FOOD', 'Downtown Rexburg', 'E Main St', 'Rexburg', 'ID', '2026-10-24 12:00:00-06', '2026-10-24 14:00:00-06', 0, 'orange', 43.8260, -111.7890),
-  ('Rexburg Farmers Market', 'Find local food, handmade goods, and neighborhood vendors.', 'MARKET', 'Porter Park', 'S 2nd W & 3rd W', 'Rexburg', 'ID', '2026-10-24 09:00:00-06', '2026-10-24 13:00:00-06', 0, 'yellow', 43.8243, -111.7942),
-  ('Laughs at The Atrium', 'A night of stand-up comedy and good company.', 'NIGHTLIFE', 'The Atrium', '160 W 2nd S #207', 'Rexburg', 'ID', '2026-10-23 21:30:00-06', '2026-10-23 23:00:00-06', 10, 'purple', 43.8250, -111.7907),
-  ('Park Cleanup Crew', 'Volunteer with the local cleanup crew and meet your neighbors.', 'COMMUNITY', 'Smith Park', 'E Main St', 'Rexburg', 'ID', '2026-10-24 10:00:00-06', '2026-10-24 12:00:00-06', 0, 'blue', 43.8292, -111.7837),
-  ('Open Mic Night at The School', 'Bring a song, a story, or just come support local performers.', 'COMMUNITY', 'The School', '525 S Center St', 'Rexburg', 'ID', '2026-10-29 19:00:00-06', '2026-10-29 21:00:00-06', 0, 'purple', 43.8177, -111.7865)
-on conflict (title, starts_at) do update set
-  description = excluded.description,
-  category = excluded.category,
-  venue = excluded.venue,
-  address = excluded.address,
-  city = excluded.city,
-  state = excluded.state,
-  ends_at = excluded.ends_at,
-  price = excluded.price,
-  image_theme = excluded.image_theme,
-  latitude = excluded.latitude,
-  longitude = excluded.longitude;
+-- Delete events once their end time has been more than 30 days in the past.
+-- If an event has no end time, its start time is used instead.
+create or replace function public.delete_expired_events()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  deleted_count integer;
+begin
+  delete from public.saved_events
+  where event_id in (
+    select id
+    from public.events
+    where coalesce(ends_at, starts_at) < now() - interval '30 days'
+  );
+
+  delete from public.event_attendance
+  where event_id in (
+    select id
+    from public.events
+    where coalesce(ends_at, starts_at) < now() - interval '30 days'
+  );
+
+  delete from public.events
+  where coalesce(ends_at, starts_at) < now() - interval '30 days';
+
+  get diagnostics deleted_count = row_count;
+  return deleted_count;
+end;
+$$;
+
+revoke all on function public.delete_expired_events() from public;
+
+-- Schedule the cleanup once per day when Supabase Cron is enabled.
+-- The guard keeps this schema safe to run before pg_cron is installed.
+do $schedule_cleanup$
+declare
+  existing_job record;
+  unscheduled boolean;
+  scheduled_job bigint;
+begin
+  if to_regclass('cron.job') is null then
+    raise notice 'pg_cron is not enabled; enable it in Supabase before scheduling event cleanup.';
+    return;
+  end if;
+
+  for existing_job in execute $job_lookup$
+    select jobid
+    from cron.job
+    where jobname = 'wtm-delete-expired-events'
+  $job_lookup$
+  loop
+    execute format('select cron.unschedule(%s)', existing_job.jobid) into unscheduled;
+  end loop;
+
+  execute $job_schedule$
+    select cron.schedule(
+      'wtm-delete-expired-events',
+      '0 3 * * *',
+      'select public.delete_expired_events();'
+    )
+  $job_schedule$ into scheduled_job;
+end;
+$schedule_cleanup$;
 
 -- -----------------------------------------------------------------------------
 -- Row-level security
@@ -165,14 +233,53 @@ drop policy if exists "Users can create their own profile" on public.profiles;
 create policy "Users can create their own profile"
   on public.profiles for insert
   to authenticated
-  with check ((select auth.uid()) = id);
+  with check (
+    (select auth.uid()) = id
+    and is_admin = (select public.current_user_is_admin())
+  );
 
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
   on public.profiles for update
   to authenticated
   using ((select auth.uid()) = id)
-  with check ((select auth.uid()) = id);
+  with check (
+    (select auth.uid()) = id
+    and is_admin = (select public.current_user_is_admin())
+  );
+
+drop policy if exists "Admins can create events" on public.events;
+create policy "Admins can create events"
+  on public.events for insert
+  to authenticated
+  with check (
+    (select public.current_user_is_admin())
+    and created_by = (select auth.uid())
+  );
+
+drop policy if exists "Admins can update events" on public.events;
+drop policy if exists "Admins can update their events" on public.events;
+create policy "Admins can update their events"
+  on public.events for update
+  to authenticated
+  using (
+    (select public.current_user_is_admin())
+    and created_by = (select auth.uid())
+  )
+  with check (
+    (select public.current_user_is_admin())
+    and created_by = (select auth.uid())
+  );
+
+drop policy if exists "Admins can delete events" on public.events;
+drop policy if exists "Admins can delete their events" on public.events;
+create policy "Admins can delete their events"
+  on public.events for delete
+  to authenticated
+  using (
+    (select public.current_user_is_admin())
+    and created_by = (select auth.uid())
+  );
 
 drop policy if exists "Users can view their own saved events" on public.saved_events;
 create policy "Users can view their own saved events"
@@ -211,6 +318,7 @@ create policy "Users can remove their own attendance"
   using ((select auth.uid()) = user_id);
 
 grant select on public.events to anon, authenticated;
+grant insert, update, delete on public.events to authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, delete on public.saved_events to authenticated;
 grant select, insert, delete on public.event_attendance to authenticated;

@@ -1,65 +1,90 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WTM — What's the move?</title>
-  <meta name="author" content="Matthew Abraham" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="index.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="javascript.js" defer></script>
-</head>
-<body data-page="feed">
-  <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="index.html" aria-label="WTM home"><span class="brand-mark">w<span>t</span>m</span><span class="brand-copy">what's the<br />move?</span></a>
-      <nav class="side-nav" aria-label="Main navigation">
-        <p class="nav-label">Explore</p>
-        <a class="nav-item" data-page="feed" href="index.html"><span class="nav-icon">&#10022;</span><span>For you</span></a>
-        <a class="nav-item" data-page="search" href="search.html"><span class="nav-icon">&#8981;</span><span>Search events</span></a>
-        <a class="nav-item" data-page="map" href="map.html"><span class="nav-icon">&#8982;</span><span>Map view</span></a>
-        <p class="nav-label saved-label">Your WTM</p>
-        <a class="nav-item" data-page="saved" href="saved.html"><span class="nav-icon">&#9825;</span><span>Saved events</span><span class="count">0</span></a>
-        <a class="nav-item" data-page="profile" href="profile.html"><span class="nav-icon">&#9673;</span><span>Profile</span></a>
-      </nav>
-      <div class="sidebar-bottom">
-      <div class="weather-card">
-        <span class="weather-icon" data-weather-icon>☀</span>
-        <div>
-          <strong data-weather-temp>--&#176;</strong>
-          <small data-weather-location>Loading weather…</small>
-        </div>
-      </div><div class="mini-profile"><div class="avatar avatar-small" data-profile-avatar>WT</div>
-      <div><strong data-profile-name>Sign in to WTM</strong><small data-profile-handle>@your_handle</small></div>
+  <head>
+    <!-- Feed metadata and shared styles. -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="author" content="Matthew Abraham" />
+    <meta name="description" content="Discover what is happening nearby with WTM." />
+    <title>WTM - What's the move?</title>
+    <link rel="stylesheet" href="index.css" />
+
+    <!-- Vendor and application scripts. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="javascript.js" type="module"></script>
+  </head>
+  <body data-page="feed">
+    <div class="app-shell">
+      <!-- Shared navigation is rendered by the application. -->
+      <aside class="sidebar" data-sidebar aria-label="Main navigation"></aside>
+
+      <main class="main-content">
+        <header class="mobile-header" data-mobile-header></header>
+
+        <section class="page-section active-page" data-section="feed">
+          <!-- The feed heading keeps location context beside the main title. -->
+          <header class="topbar">
+            <div>
+              <h1>What's happening <em>today?</em></h1>
+              <p class="page-description">A local view of the events worth making time for.</p>
+            </div>
+            <p class="location-chip">
+              <span data-location-label>REXBURG, ID</span>
+            </p>
+          </header>
+
+          <!-- The hero uses a small orbiting location system instead of a decorative scribble. -->
+          <section class="hero-banner" aria-labelledby="hero-title">
+            <div class="hero-copy">
+              <span class="hero-kicker" id="hero-time">Loading the next move...</span>
+              <h2 id="hero-title"><span id="hero-city">Your town</span> is <em>alive.</em></h2>
+              <p>Find your people, find your place, and make tonight worth remembering.</p>
+              <div class="hero-actions">
+                <a class="hero-action" href="map.html">
+                  Explore the map
+                  <span aria-hidden="true">&rarr;</span>
+                </a>
+              </div>
+            </div>
+            <div class="hero-visual" aria-label="Events near you">
+              <div class="hero-core">
+                <span class="hero-core-dot"></span>
+                <span data-location-label>REXBURG, ID</span>
+              </div>
+              <div class="hero-orbit hero-orbit-one">
+                <span class="hero-orbit-label">NEAR YOU</span>
+              </div>
+              <div class="hero-orbit hero-orbit-two">
+                <span class="hero-orbit-label">FIND LOCALLY</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Events are browsed horizontally so the feed stays focused and discoverable. -->
+          <section aria-labelledby="feed-events-title">
+            <div class="section-heading">
+              <h2 id="feed-events-title">Events for you</h2>
+              <div class="carousel-controls" aria-label="Event carousel controls">
+                <button class="carousel-control" type="button" data-carousel-prev aria-label="Previous events">&larr;</button>
+                <button class="carousel-control" type="button" data-carousel-next aria-label="Next events">&rarr;</button>
+              </div>
+            </div>
+            <div class="event-grid" id="event-grid" aria-label="Recommended events">
+              <div class="empty-state">Loading events...</div>
+            </div>
+          </section>
+
+          <!-- The next event remains a compact, clickable continuation of the feed. -->
+          <section aria-labelledby="upcoming-title">
+            <div class="section-heading">
+              <h2 id="upcoming-title">Coming up</h2>
+            </div>
+            <div class="compact-events" id="compact-events">
+              <div class="empty-state">Loading the next event...</div>
+            </div>
+          </section>
+        </section>
+      </main>
     </div>
-  </div>
-    </aside>
-    <main class="main-content">
-      <header class="mobile-header"><a class="brand" href="index.html"><span class="brand-mark">w<span>t</span>m</span></a><button class="icon-button" aria-label="Open menu">&#9776;</button></header>
-      <section class="page-section active-page" data-section="feed">
-        <div class="topbar"><div><p class="eyebrow"><span data-location-label>REXBURG, ID</span> <span class="live-dot"></span></p><h1>What's happening <em>today?</em></h1></div></div>
-        <div class="hero-banner"><div><span class="tag tag-lime" id="hero-time">Loading the next move…</span>
-          <h2><span id="hero-city">Your town</span> is <em>alive.</em></h2>
-          <p>Find your people. Find your place.<br />Make tonight worth remembering.</p>
-          <a class="text-button" href="search.html">Explore what's on <span>→</span></a>
-        </div><div class="scribble">✳<br /><small>LOCAL<br />ONLY</small>
-        </div>
-      </div>
-        <div class="section-heading"><div><span class="eyebrow">CURATED FOR YOU</span>
-          <h2>On the radar <span>↗</span></h2>
-        </div><a class="filter-button" href="search.html">View all <span>→</span></a></div>
-        <div class="event-grid" id="event-grid">
-          <div class="empty-state">Loading events…</div>
-        </div>
-        <div class="section-heading upcoming-heading"><div><span class="eyebrow">KEEP SCROLLING</span>
-          <h2>Coming up <span>↘</span></h2>
-        </div><a class="filter-button" href="search.html">Filter <span>⌄</span></a></div>
-        <div class="compact-events" id="compact-events"><div class="empty-state">Loading the next event…</div></div>
-      </section>
-    </main>
-  </div>
-</body>
+  </body>
 </html>

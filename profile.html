@@ -1,119 +1,135 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
+    <!-- Profile metadata and shared styles. -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Profile · WTM</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+    <meta name="description" content="Manage your WTM profile and account information." />
+    <title>Profile - WTM</title>
     <link rel="stylesheet" href="index.css" />
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
-    </script>
-    <script src="javascript.js" defer>
-    </script>
+
+    <!-- Vendor and application scripts. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="javascript.js" type="module"></script>
   </head>
   <body data-page="profile">
     <div class="app-shell">
-      <aside class="sidebar">
-        <a class="brand" href="index.html">
-          <span class="brand-mark">w<span>t</span>m</span>
-          <span class="brand-copy">what's the<br />move?</span>
-        </a>
-        <nav class="side-nav">
-          <p class="nav-label">Explore</p>
-          <a class="nav-item" data-page="feed" href="index.html">
-            <span class="nav-icon">✦</span>
-            <span>For you</span>
-          </a>
-          <a class="nav-item" data-page="search" href="search.html">
-            <span class="nav-icon">⌕</span>
-            <span>Search events</span>
-          </a>
-          <a class="nav-item" data-page="map" href="map.html">
-            <span class="nav-icon">⌖</span>
-            <span>Map view</span>
-          </a>
-          <p class="nav-label saved-label">Your WTM</p>
-          <a class="nav-item" data-page="saved" href="saved.html">
-            <span class="nav-icon">♡</span>
-            <span>Saved events</span>
-            <span class="count">0</span>
-          </a>
-          <a class="nav-item" data-page="profile" href="profile.html">
-            <span class="nav-icon">◉</span>
-            <span>Profile</span>
-          </a>
-        </nav>
-        <div class="sidebar-bottom">
-          <div class="weather-card">
-            <span class="weather-icon" data-weather-icon>☀</span>
-            <div>
-              <strong data-weather-temp>--°</strong>
-              <small data-weather-location>Loading weather…</small>
-            </div>
-          </div>
-          <div class="mini-profile">
-            <div class="avatar avatar-small" data-profile-avatar>WT</div>
-            <div>
-              <strong data-profile-name>Sign in to WTM</strong>
-              <small data-profile-handle>@your_handle</small>
-            </div>
-          </div>
-        </div>
-      </aside>
-      <main class="main-content">
-        <header class="mobile-header">
-          <a class="brand" href="index.html">
-            <span class="brand-mark">w<span>t</span>m</span>
-          </a>
-          <button class="icon-button" aria-label="Open menu">☰</button>
-        </header>
-        <section class="page-section active-page">
-          <div class="profile-cover">
-            <div class="cover-text">LOCAL<br />
-            <em>ENERGY</em>
-          </div>
-        </div>
-        <div class="profile-heading" id="profile-heading">
-          <div class="avatar avatar-large" data-profile-avatar>WT</div>
-          <button class="edit-profile" type="button" data-edit-profile>Edit profile</button>
-            <h1 id="profile-name">Your profile</h1>
-            <p id="profile-location">Sign in to personalize your profile</p>
-          <div class="profile-stats">
-            <span>
-              <strong id="profile-saved-count">0</strong>events saved</span>
-          </div>
-        </div>
-        <div class="profile-section-title">
-          <h2>Account settings</h2>
-          <span>private</span>
-        </div>
-        <div class="account-settings">
-          <div class="settings-row"><span>Display name</span><strong id="account-display-name">Not set</strong></div>
-          <div class="settings-row"><span>Handle</span><strong id="account-handle">@your_handle</strong></div>
-          <div class="settings-row"><span>Email</span><strong id="account-email">Sign in required</strong></div>
-          <div class="settings-row"><span>Location</span><strong id="account-location">Rexburg, ID</strong></div>
-          <div class="settings-row"><span>Avatar</span><strong id="account-avatar-status">Initials</strong></div>
-          <p class="profile-helper">Update your details to personalize event discovery, weather, and the map.</p>
-          <button class="profile-settings-edit" type="button" data-edit-profile>Edit profile details</button>
-          <button class="profile-signout" type="button" data-sign-out hidden>Sign out</button>
-        </div>
-            </section>
-          </main>
-        </div>
-        <div class="profile-modal" id="profile-modal" hidden>
-          <div class="profile-modal-backdrop" data-close-profile></div>
-          <form class="profile-modal-card" id="profile-form">
-            <div class="modal-heading"><div><span class="eyebrow">YOUR DETAILS</span><h2>Edit profile</h2></div><button type="button" class="modal-close" data-close-profile aria-label="Close">×</button></div>
-            <label>Display name<input name="display_name" type="text" maxlength="80" required /></label>
-            <label>Handle<input name="username" type="text" maxlength="30" pattern="[A-Za-z0-9_]+" placeholder="your_handle" /></label>
-            <label>Avatar image URL<input name="avatar_url" type="url" placeholder="https://..." /></label>
-            <div class="form-row"><label>City<input name="city" type="text" maxlength="50" /></label><label>State<input name="state" type="text" maxlength="30" /></label></div>
-            <p class="profile-form-message" aria-live="polite"></p>
-            <button class="auth-submit" type="submit">Save changes</button>
-          </form>
-        </div>
-      </body>
-    </html>
+      <!-- Shared navigation is populated by the application. -->
+      <aside class="sidebar" data-sidebar aria-label="Main navigation"></aside>
 
+      <main class="main-content">
+        <header class="mobile-header" data-mobile-header></header>
+
+        <section class="page-section active-page">
+          <!-- Profile content is centered and starts directly with identity information. -->
+          <header class="topbar">
+            <div>
+              <h1>Your profile</h1>
+              <p class="page-description">Keep your account details current so WTM can make better local recommendations.</p>
+            </div>
+          </header>
+
+          <div class="profile-content">
+            <!-- Identity is presented as a social profile header without a decorative banner. -->
+            <section class="profile-identity" aria-labelledby="profile-name">
+              <div class="avatar avatar-large" data-profile-avatar>WT</div>
+              <div class="profile-identity-copy">
+                <h2 id="profile-name">Your profile</h2>
+                <p id="profile-location">Sign in to personalize your profile</p>
+              </div>
+              <button class="edit-profile" type="button" data-edit-profile>Edit profile</button>
+            </section>
+
+            <!-- High-value account signals are visible before the detailed settings. -->
+            <section class="profile-stat-grid" aria-label="Profile overview">
+              <div class="profile-stat">
+                <strong id="profile-saved-count">0</strong>
+                <span>Saved events</span>
+              </div>
+              <div class="profile-stat">
+                <strong id="profile-going-count">0</strong>
+                <span>Going to</span>
+              </div>
+              <div class="profile-stat">
+                <strong id="profile-member-since">Not available</strong>
+                <span>Member since</span>
+              </div>
+            </section>
+
+            <!-- Account information is intentionally borderless and centered in the content column. -->
+            <section aria-labelledby="account-settings-title">
+              <div class="profile-section-title">
+                <h2 id="account-settings-title">Account information</h2>
+                <span>Private</span>
+              </div>
+              <div class="account-settings">
+                <div class="settings-row">
+                  <span>Display name</span>
+                  <strong id="account-display-name">Not set</strong>
+                </div>
+                <div class="settings-row">
+                  <span>Handle</span>
+                  <strong id="account-handle">@your_handle</strong>
+                </div>
+                <div class="settings-row">
+                  <span>Email</span>
+                  <strong id="account-email">Sign in required</strong>
+                </div>
+                <div class="settings-row">
+                  <span>Location</span>
+                  <strong id="account-location">Rexburg, ID</strong>
+                </div>
+                <div class="settings-row">
+                  <span>Avatar</span>
+                  <strong id="account-avatar-status">Initials</strong>
+                </div>
+                <p class="profile-helper">Update your details to personalize event discovery, weather, and the map.</p>
+                <button class="profile-settings-edit" type="button" data-edit-profile>Edit profile details</button>
+                <button class="profile-signout" type="button" data-sign-out hidden>Sign out</button>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Profile editor modal. -->
+    <div class="profile-modal" id="profile-modal" hidden>
+      <div class="profile-modal-backdrop" data-close-profile></div>
+      <form class="profile-modal-card" id="profile-form">
+        <div class="modal-heading">
+          <div>
+            <span class="eyebrow">YOUR DETAILS</span>
+            <h2>Edit profile</h2>
+          </div>
+          <button class="modal-close" type="button" data-close-profile aria-label="Close">&times;</button>
+        </div>
+
+        <label>
+          Display name
+          <input name="display_name" type="text" maxlength="80" required />
+        </label>
+        <label>
+          Handle
+          <input name="username" type="text" maxlength="30" pattern="[A-Za-z0-9_]+" placeholder="your_handle" />
+        </label>
+        <label>
+          Avatar image URL
+          <input name="avatar_url" type="url" placeholder="https://..." />
+        </label>
+        <div class="form-row">
+          <label>
+            City
+            <input name="city" type="text" maxlength="50" />
+          </label>
+          <label>
+            State
+            <input name="state" type="text" maxlength="30" />
+          </label>
+        </div>
+        <p class="profile-form-message" aria-live="polite"></p>
+        <button class="auth-submit" type="submit">Save changes</button>
+      </form>
+    </div>
+  </body>
+</html>

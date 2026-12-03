@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <!-- Administrator event manager metadata and shared styles. -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Manage events created by an administrator." />
+    <title>Event manager - WTM</title>
+    <link rel="stylesheet" href="index.css" />
+
+    <!-- Vendor and application scripts. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="javascript.js" type="module"></script>
+  </head>
+  <body data-page="admin-events">
+    <div class="app-shell">
+      <!-- Shared navigation hides administrator controls unless the profile is an admin. -->
+      <aside class="sidebar" data-sidebar aria-label="Main navigation"></aside>
+
+      <main class="main-content">
+        <header class="mobile-header" data-mobile-header></header>
+
+        <section class="page-section active-page">
+          <!-- The event manager is intentionally separate from the discovery views. -->
+          <header class="topbar">
+            <div>
+              <h1>Event <em>manager.</em></h1>
+              <p class="page-description">Edit or remove the events you have published for the WTM community.</p>
+            </div>
+          </header>
+
+          <div class="admin-page-intro">
+            <p>Only events created by your administrator account appear here. Changes are saved directly to Supabase.</p>
+            <button class="primary-action" type="button" data-admin-only data-open-event-modal>Add event</button>
+          </div>
+
+          <!-- Administrator-owned events are rendered here. -->
+          <div class="admin-event-list" id="admin-event-list">
+            <div class="empty-state">Loading your events...</div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
