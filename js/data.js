@@ -24,7 +24,7 @@ function readLocalFallbackIds(userId, relation) {
   }
 }
 
-// Persist demo-event relationships without mixing them into Supabase data.
+// Persist local relation state without mixing it into Supabase data.
 function writeLocalFallbackIds(userId, relation, ids) {
   try {
     const stored = JSON.parse(localStorage.getItem(LOCAL_FALLBACK_RELATIONS_KEY) || '{}');
@@ -118,13 +118,18 @@ export async function ensureProfile() {
   if (!error) appState.currentProfile = data;
 }
 
-// Fetch all database events for the feed, search, and map.
+// Fetch events for the user's saved city and state for the feed, search, and map.
 export async function loadEvents() {
   if (!supabaseClient) return FALLBACK_EVENTS;
+
+  const city = appState.currentProfile?.city?.trim() || 'Rexburg';
+  const state = appState.currentProfile?.state?.trim() || 'ID';
 
   const { data, error } = await supabaseClient
     .from('events')
     .select('*')
+    .ilike('city', city)
+    .ilike('state', state)
     .order('starts_at', { ascending: true });
 
   if (error) {

@@ -12,6 +12,8 @@ import {
 } from './templates.js';
 import {
   eventSearchText,
+  eventHasFutureOccurrence,
+  eventOccursOnDate,
   firstNameForDisplay,
   formatEventDate,
   formatMemberDate,
@@ -118,13 +120,13 @@ export function renderFeed() {
   const feedEvents = [...appState.events].sort((first, second) => {
     const firstDate = new Date(first.starts_at).getTime();
     const secondDate = new Date(second.starts_at).getTime();
-    const firstIsUpcoming = firstDate >= now;
-    const secondIsUpcoming = secondDate >= now;
+    const firstIsUpcoming = eventHasFutureOccurrence(first, new Date(now));
+    const secondIsUpcoming = eventHasFutureOccurrence(second, new Date(now));
 
     if (firstIsUpcoming !== secondIsUpcoming) return firstIsUpcoming ? -1 : 1;
     return firstDate - secondDate;
   });
-  const nextEvent = feedEvents.find(event => new Date(event.starts_at).getTime() >= now);
+  const nextEvent = feedEvents.find(event => eventHasFutureOccurrence(event, new Date(now)));
 
   const heroTime = document.querySelector('#hero-time');
   if (heroTime) {
@@ -144,10 +146,12 @@ export function renderFeed() {
   const compact = document.querySelector('#compact-events');
   if (!compact) return;
 
-  const upcomingEvent = nextEvent;
-  if (upcomingEvent) {
-    compact.dataset.eventId = String(upcomingEvent.id);
-    compact.innerHTML = compactEvent(upcomingEvent);
+  const upcomingEvents = feedEvents
+    .filter(event => eventHasFutureOccurrence(event, new Date(now)))
+    .slice(0, 3);
+  if (upcomingEvents.length) {
+    compact.removeAttribute('data-event-id');
+    compact.innerHTML = upcomingEvents.map(compactEvent).join('');
   } else {
     compact.removeAttribute('data-event-id');
     compact.innerHTML = '<div class="empty-state">No upcoming events are available.</div>';
@@ -255,9 +259,30 @@ export function renderAdminEvents() {
   renderEventImages();
 }
 
+// Return whether an event occurs today and still has a current/future occurrence.
+function isTonight(event, now) {
+  return eventHasFutureOccurrence(event, now) && eventOccursOnDate(event, now);
+}
+
+// Return whether an event falls during the current Monday-through-Sunday week.
+function isThisWeek(event, now) {
+  if (!eventHasFutureOccurrence(event, now)) return false;
+  const weekStart = new Date(now);
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 7);
+  for (const date = new Date(weekStart); date < weekEnd; date.setDate(date.getDate() + 1)) {
+    if (eventOccursOnDate(event, new Date(date))) return true;
+  }
+  return false;
+}
+
 // Filter search rows by query and the selected event chip.
 export function applySearchFilters() {
   const results = document.querySelectorAll('.search-result');
+  const list = document.querySelector('#search-list');
   if (!results.length) return;
 
   const now = new Date();
@@ -265,13 +290,11 @@ export function applySearchFilters() {
 
   results.forEach(result => {
     const event = appState.events.find(item => String(item.id) === result.dataset.eventId);
-    const eventDate = event ? new Date(event.starts_at) : now;
-    const day = eventDate.getDay();
     const matchesQuery = !appState.activeSearchQuery
       || (event && eventSearchText(event).includes(appState.activeSearchQuery));
     const matchesFilter = appState.activeSearchFilter === 'all'
-      || (appState.activeSearchFilter === 'tonight' && eventDate.toDateString() === now.toDateString())
-      || (appState.activeSearchFilter === 'weekend' && (day === 5 || day === 6))
+      || (event && appState.activeSearchFilter === 'tonight' && isTonight(event, now))
+      || (event && appState.activeSearchFilter === 'week' && isThisWeek(event, now))
       || (appState.activeSearchFilter === 'free' && Number(event?.price || 0) === 0);
 
     result.hidden = !(matchesQuery && matchesFilter);
@@ -280,4 +303,18 @@ export function applySearchFilters() {
 
   const count = document.querySelector('#search-count');
   if (count) count.textContent = `${visibleCount} ${visibleCount === 1 ? 'event' : 'events'}`;
+
+  if (list) {
+    let empty = list.querySelector('[data-search-empty]');
+    if (!empty) {
+      empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.dataset.searchEmpty = 'true';
+      list.appendChild(empty);
+    }
+    empty.textContent = appState.activeSearchQuery
+      ? 'No events match your search and filter.'
+      : 'No events match this filter right now.';
+    empty.hidden = visibleCount > 0;
+  }
 }

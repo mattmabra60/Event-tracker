@@ -2,13 +2,17 @@
 
 import { CARTO_BASEMAP_KEY, MARKER_STYLES } from './config.js';
 import { appState } from './state.js';
-import { escapeHtml, formatEventDate } from './utils.js';
+import { escapeHtml, eventHasFutureOccurrence, formatEventSchedule } from './utils.js';
 
-// Create the styled Leaflet marker for a category and selection state.
-function markerIconFor(event, selected = false) {
+// Create one marker for a location, showing a count when events overlap.
+function markerIconFor(group, selected = false) {
+  const event = group.events[0];
   const category = String(event.category || '').toUpperCase();
   const style = MARKER_STYLES[category] || { color: '#ff715b', glyph: '\u2022' };
   const size = selected ? 48 : 42;
+  const markerLabel = group.events.length > 1
+    ? `<span class="map-marker-count">${group.events.length}</span>`
+    : `<span>${style.glyph}</span>`;
 
   return window.L.divIcon({
     className: 'wtm-map-marker-wrapper',
@@ -18,12 +22,75 @@ function markerIconFor(event, selected = false) {
         style="--marker-color:${style.color}"
         aria-hidden="true"
       >
-        <span>${style.glyph}</span>
+        ${markerLabel}
       </span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, selected ? -24 : -21]
   });
+}
+
+// Group events that share coordinates or the same named venue.
+function eventGroupsForMap() {
+  const groups = new Map();
+
+  appState.events.forEach((event, index) => {
+    const latitudeValue = event.latitude;
+    const longitudeValue = event.longitude;
+    const hasCoordinates = latitudeValue !== null
+      && latitudeValue !== undefined
+      && latitudeValue !== ''
+      && longitudeValue !== null
+      && longitudeValue !== undefined
+      && longitudeValue !== ''
+      && Number.isFinite(Number(latitudeValue))
+      && Number.isFinite(Number(longitudeValue));
+    const latitude = hasCoordinates
+      ? Number(event.latitude)
+      : appState.currentLocation.latitude + ((index % 3) - 1) * 0.006;
+    const longitude = hasCoordinates
+      ? Number(event.longitude)
+      : appState.currentLocation.longitude + ((index % 2) - 0.5) * 0.008;
+    const addressKey = [event.address, event.city, event.state]
+      .filter(Boolean)
+      .join('|')
+      .toLowerCase();
+    const venueKey = [event.venue, event.city, event.state]
+      .filter(Boolean)
+      .join('|')
+      .toLowerCase();
+    const key = event.address
+      ? `address:${addressKey}`
+      : event.venue
+        ? `venue:${venueKey}`
+        : `coordinates:${latitude.toFixed(4)}:${longitude.toFixed(4)}`;
+
+    if (!groups.has(key)) groups.set(key, { latitude, longitude, events: [] });
+    groups.get(key).events.push(event);
+  });
+
+  return [...groups.values()];
+}
+
+// Build a popup list so overlapping events remain individually selectable.
+function popupMarkup(group) {
+  const location = group.events[0].venue || group.events[0].city;
+  const heading = group.events.length === 1
+    ? escapeHtml(group.events[0].title)
+    : `${group.events.length} events at this location`;
+  const rows = group.events.map(event => `
+    <div class="map-popup-event">
+      <span>${escapeHtml(event.title)}</span>
+      <small>${escapeHtml(formatEventSchedule(event))}</small>
+      <button class="map-popup-action" type="button" data-event-id="${escapeHtml(event.id)}">
+        View event
+      </button>
+    </div>`).join('');
+
+  return `
+    <strong>${heading}</strong>
+    <span class="map-popup-location">${escapeHtml(location)}</span>
+    <div class="map-popup-events">${rows}</div>`;
 }
 
 // Update the event summary card shown over the map.
@@ -32,10 +99,23 @@ function updateMapSummary(event) {
   const place = document.querySelector('#map-place');
   const action = document.querySelector('[data-map-event]');
   if (title) title.textContent = event.title;
-  if (place) place.textContent = `${event.venue || event.city} \u00b7 ${formatEventDate(event.starts_at)}`;
+  if (place) place.textContent = `${event.venue || event.city} \u00b7 ${formatEventSchedule(event)}`;
   if (action) {
     action.dataset.mapEvent = String(event.id);
     action.hidden = false;
+  }
+}
+
+// Clear the previous selection when the active location has no events.
+function clearMapSummary() {
+  const title = document.querySelector('#map-title');
+  const place = document.querySelector('#map-place');
+  const action = document.querySelector('[data-map-event]');
+  if (title) title.textContent = 'No events in this area';
+  if (place) place.textContent = 'Try another location or check back later.';
+  if (action) {
+    action.removeAttribute('data-map-event');
+    action.hidden = true;
   }
 }
 
@@ -79,37 +159,27 @@ export function renderMap() {
   ).addTo(appState.mapInstance);
   window.L.control.zoom({ position: 'topright' }).addTo(appState.mapInstance);
 
-  const firstEvent = appState.events.find(event => (
-    new Date(event.starts_at).getTime() >= Date.now()
-  )) || appState.events[0];
+  const firstEvent = appState.events.find(event => eventHasFutureOccurrence(event)) || appState.events[0];
   if (firstEvent) updateMapSummary(firstEvent);
+  else clearMapSummary();
 
-  appState.events.forEach((event, index) => {
-    const latitude = Number(event.latitude)
-      || appState.currentLocation.latitude + ((index % 3) - 1) * 0.006;
-    const longitude = Number(event.longitude)
-      || appState.currentLocation.longitude + ((index % 2) - 0.5) * 0.008;
-    const marker = window.L.marker([latitude, longitude], {
-      icon: markerIconFor(event)
+  eventGroupsForMap().forEach(group => {
+    const marker = window.L.marker([group.latitude, group.longitude], {
+      icon: markerIconFor(group)
     }).addTo(appState.mapInstance);
 
-    marker.bindPopup(`
-      <strong>${escapeHtml(event.title)}</strong><br />
-      ${escapeHtml(event.venue || event.city)}<br />
-      <button class="map-popup-action" type="button" data-event-id="${escapeHtml(event.id)}">
-        View event
-      </button>`);
-    marker.options.eventData = event;
+    marker.bindPopup(popupMarkup(group));
+    marker.options.eventGroup = group;
 
     marker.on('click', () => {
       if (appState.selectedMapMarker && appState.selectedMapMarker !== marker) {
-        const previousEvent = appState.selectedMapMarker.options.eventData;
-        appState.selectedMapMarker.setIcon(markerIconFor(previousEvent));
+        const previousGroup = appState.selectedMapMarker.options.eventGroup;
+        appState.selectedMapMarker.setIcon(markerIconFor(previousGroup));
       }
 
-      marker.setIcon(markerIconFor(event, true));
+      marker.setIcon(markerIconFor(group, true));
       appState.selectedMapMarker = marker;
-      updateMapSummary(event);
+      updateMapSummary(group.events[0]);
     });
 
     appState.mapMarkers.push(marker);

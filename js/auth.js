@@ -4,6 +4,7 @@ import { supabaseClient } from './data.js';
 import { getReturnPath } from './utils.js';
 
 let signUpMode = false;
+let authSubmitting = false;
 
 // Update labels and fields when switching between sign-in and sign-up.
 function setAuthMode(form, enabled) {
@@ -34,7 +35,9 @@ async function submitAuthForm(form) {
   const message = document.querySelector('.auth-message');
   if (message) message.textContent = 'Working...';
 
-  const email = form.elements.email.value.trim();
+  // Email addresses are case-insensitive for account identity. Normalize the
+  // value before sending it so repeated variations cannot appear different.
+  const email = form.elements.email.value.trim().toLowerCase();
   const password = form.elements.password.value;
   const result = signUpMode
     ? await supabaseClient.auth.signUp({
@@ -48,6 +51,13 @@ async function submitAuthForm(form) {
 
   if (result.error) {
     if (message) message.textContent = result.error.message;
+    return;
+  }
+
+  // With email-enumeration protection enabled, Supabase can return a user
+  // with no identities instead of exposing a duplicate-email error.
+  if (signUpMode && result.data.user && result.data.user.identities?.length === 0) {
+    if (message) message.textContent = 'An account with this email already exists. Please switch to Sign in.';
     return;
   }
 
@@ -78,11 +88,23 @@ export function initAuth() {
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (authSubmitting) return;
+
+    authSubmitting = true;
+    const submit = form.querySelector('.auth-submit');
+    const switchButton = document.querySelector('.auth-switch');
+    if (submit) submit.disabled = true;
+    if (switchButton) switchButton.disabled = true;
+
     try {
       await submitAuthForm(form);
     } catch (error) {
       const message = document.querySelector('.auth-message');
       if (message) message.textContent = error.message || 'Unable to complete authentication.';
+    } finally {
+      authSubmitting = false;
+      if (submit) submit.disabled = false;
+      if (switchButton) switchButton.disabled = false;
     }
   });
 }

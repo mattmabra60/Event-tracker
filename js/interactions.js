@@ -1,6 +1,7 @@
 // User interaction handlers shared by the authenticated app pages.
 
 import {
+  loadEvents,
   loadWeather,
   signOut,
   toggleAttendanceEvent,
@@ -98,10 +99,16 @@ async function handleProfileSubmit(form) {
   }
 
   appState.currentProfile = result.data;
+  // Reload the location-scoped event set so stale events from the previous
+  // city cannot remain visible on the feed, search page, saved page, or map.
+  appState.events = await loadEvents();
   updateProfileChrome();
   updateNavigation();
   renderProfile();
   renderWeather(await loadWeather());
+  renderFeed();
+  renderSearch();
+  renderSaved();
   renderMap();
   closeProfileEditor();
 }
@@ -200,15 +207,7 @@ export function wireInteractions() {
     chip.addEventListener('click', () => {
       document.querySelectorAll('.chip').forEach(item => item.classList.remove('active'));
       chip.classList.add('active');
-
-      const filter = chip.textContent.trim().toLowerCase();
-      appState.activeSearchFilter = filter === 'tonight'
-        ? 'tonight'
-        : filter === 'this weekend'
-          ? 'weekend'
-          : filter === 'free'
-            ? 'free'
-            : 'all';
+      appState.activeSearchFilter = chip.dataset.searchFilter || 'all';
       applySearchFilters();
     });
   });

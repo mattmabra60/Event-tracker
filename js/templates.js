@@ -8,6 +8,7 @@ import {
   eventSearchText,
   formatCompactDate,
   formatEventDate,
+  formatEventSchedule,
   formatEventPrice,
   getProfileName,
   safeExternalUrl,
@@ -110,7 +111,6 @@ export function eventCard(event, featured = false) {
   const saved = appState.savedEventIds.has(String(event.id));
   const going = appState.attendanceEventIds.has(String(event.id));
   const category = String(event.category || 'EVENT');
-  const imageTitle = String(event.title || '').split(' ').slice(-1).join(' ');
   const description = escapeHtml(event.description || '');
   const imageUrl = safeExternalUrl(event.image_url);
   const imageUrlAttribute = imageUrl
@@ -127,14 +127,10 @@ export function eventCard(event, featured = false) {
           data-event-id="${eventId}"
           aria-label="${saved ? 'Remove saved event' : 'Save event'}"
         >${saved ? '\u2665' : '\u2661'}</button>
-        <div class="image-title">
-          ${escapeHtml(category.toLowerCase())}<br />
-          <strong>${escapeHtml(imageTitle)}</strong>
-        </div>
       </div>
       <div class="event-body">
         <div class="event-meta">
-          <span>${escapeHtml(formatEventDate(event.starts_at))}</span>
+          <span>${escapeHtml(formatEventSchedule(event))}</span>
           <span class="distance">${escapeHtml(formatEventPrice(event.price))}</span>
         </div>
         <h3>${escapeHtml(event.title)}</h3>
@@ -169,7 +165,7 @@ export function searchResult(event) {
       <div class="result-icon ${themeClass(event)}">${icon}</div>
       <div>
         <span class="compact-type">
-          ${escapeHtml(event.category)} \u00b7 ${escapeHtml(formatEventDate(event.starts_at))}
+          ${escapeHtml(event.category)} \u00b7 ${escapeHtml(formatEventSchedule(event))}
         </span>
         <h3>${escapeHtml(event.title)}</h3>
         <p>${escapeHtml(eventLocation(event))}</p>
@@ -187,16 +183,18 @@ export function searchResult(event) {
 export function compactEvent(event) {
   const date = formatCompactDate(event.starts_at);
   return `
-    <div class="compact-date">
-      <strong>${date.day}</strong>
-      <span>${date.month}<br />${date.weekday}</span>
-    </div>
-    <div>
-      <span class="compact-type">${escapeHtml(event.category)}</span>
-      <h3>${escapeHtml(event.title)}</h3>
-      <p>${escapeHtml(formatEventDate(event.starts_at))} \u00b7 ${escapeHtml(eventLocation(event))}</p>
-    </div>
-    <span class="compact-arrow" aria-hidden="true">${iconMarkup('arrowRight')}</span>`;
+    <article class="compact-event" data-open-event data-event-id="${escapeHtml(event.id)}">
+      <div class="compact-date">
+        <strong>${date.day}</strong>
+        <span>${date.month}<br />${date.weekday}</span>
+      </div>
+      <div>
+        <span class="compact-type">${escapeHtml(event.category)}</span>
+        <h3>${escapeHtml(event.title)}</h3>
+        <p>${escapeHtml(formatEventSchedule(event))} \u00b7 ${escapeHtml(eventLocation(event))}</p>
+      </div>
+      <span class="compact-arrow" aria-hidden="true">${iconMarkup('arrowRight')}</span>
+    </article>`;
 }
 
 // Render a saved event row.
@@ -210,7 +208,7 @@ export function savedEventRow(event) {
       </div>
       <div>
         <span class="compact-type">
-          ${escapeHtml(event.category)} \u00b7 ${escapeHtml(formatEventDate(event.starts_at))}
+          ${escapeHtml(event.category)} \u00b7 ${escapeHtml(formatEventSchedule(event))}
         </span>
         <h3>${escapeHtml(event.title)}</h3>
         <p>${escapeHtml(eventLocation(event))}</p>
@@ -266,7 +264,7 @@ export function adminEventRow(event) {
         <span>${escapeHtml(event.category)}</span>
       </div>
       <div class="admin-event-copy">
-        <span class="compact-type">${escapeHtml(formatEventDate(event.starts_at))}</span>
+        <span class="compact-type">${escapeHtml(formatEventSchedule(event))}</span>
         <h3>${escapeHtml(event.title)}</h3>
         <p>${escapeHtml(eventLocation(event))}</p>
       </div>
@@ -338,6 +336,14 @@ export function eventModalMarkup() {
               </select>
             </label>
             <label>
+              Schedule type
+              <select name="schedule_type" data-schedule-type required>
+                <option value="one_time">Does not repeat</option>
+                <option value="ongoing">Ongoing / open hours</option>
+                <option value="recurring">Recurring event</option>
+              </select>
+            </label>
+            <label>
               Venue
               <input name="venue" type="text" maxlength="160" />
             </label>
@@ -353,14 +359,53 @@ export function eventModalMarkup() {
               State
               <input name="state" type="text" maxlength="30" value="${state}" required />
             </label>
-            <label>
+            <label data-one-time-field>
               Starts at
               <input name="starts_at" type="datetime-local" required />
             </label>
-            <label>
+            <label data-one-time-field>
               Ends at
               <input name="ends_at" type="datetime-local" />
             </label>
+            <label data-schedule-field hidden>
+              Available from
+              <input name="availability_start" type="date" />
+            </label>
+            <label data-schedule-field hidden>
+              Available through
+              <input name="availability_end" type="date" />
+            </label>
+            <label data-schedule-field hidden>
+              Opens at
+              <input name="open_time" type="time" />
+            </label>
+            <label data-schedule-field hidden>
+              Closes at
+              <input name="close_time" type="time" />
+            </label>
+            <label data-recurring-field hidden>
+              Repeats
+              <select name="recurrence_frequency">
+                <option value="week">Every week</option>
+                <option value="month">Every month</option>
+                <option value="year">Every year</option>
+              </select>
+            </label>
+            <label data-monthly-yearly-field hidden>
+              Day of month
+              <input name="recurrence_day_of_month" type="number" min="1" max="31" />
+            </label>
+            <label data-yearly-field hidden>
+              Month
+              <input name="recurrence_month" type="number" min="1" max="12" />
+            </label>
+            <fieldset class="form-field-wide schedule-days" data-days-field hidden>
+              <legend>Days of the week</legend>
+              <div class="day-options">
+                ${[['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']].map(([value, label]) => `
+                  <label><input type="checkbox" name="recurrence_days" value="${value}" />${label}</label>`).join('')}
+              </div>
+            </fieldset>
             <label>
               Price
               <input name="price" type="number" min="0" step="0.01" value="0" required />
@@ -368,6 +413,7 @@ export function eventModalMarkup() {
             <label>
               Image theme
               <select name="image_theme" required>
+                <option value="none">No theme (custom image)</option>
                 <option value="sunset">Sunset</option>
                 <option value="green">Green</option>
                 <option value="orange">Orange</option>
@@ -392,7 +438,8 @@ export function eventModalMarkup() {
 
           <p class="event-form-note">
             Created time is generated automatically by the database. Coordinates
-            are required only when no physical address is provided.
+            are required only when no physical address is provided. Ongoing and
+            recurring events may leave availability dates blank to remain open-ended.
           </p>
           <p class="event-form-message" aria-live="polite"></p>
           <button class="auth-submit" data-event-submit type="submit">Create event</button>
@@ -406,13 +453,10 @@ export function eventDetailsModalMarkup(event) {
   const price = Number(event.price || 0) > 0
     ? `$${Number(event.price).toFixed(2)}`
     : 'Free';
-  const imageUrl = safeExternalUrl(event.image_url);
-  const imageLink = imageUrl
-    ? `<a href="${escapeHtml(imageUrl)}" target="_blank" rel="noopener">Open image</a>`
-    : 'Not provided';
   const createdAt = event.created_at
     ? formatEventDate(event.created_at)
     : 'Not provided';
+  const imageUrl = safeExternalUrl(event.image_url);
   const imageAttribute = imageUrl
     ? ` data-image-url="${escapeHtml(imageUrl)}"`
     : '';
@@ -445,7 +489,7 @@ export function eventDetailsModalMarkup(event) {
           <dl class="event-details-grid">
             <div>
               <dt>When</dt>
-              <dd>${escapeHtml(formatEventDate(event.starts_at))}</dd>
+              <dd>${escapeHtml(formatEventSchedule(event))}</dd>
             </div>
             <div>
               <dt>Ends</dt>
@@ -470,26 +514,6 @@ export function eventDetailsModalMarkup(event) {
             <div>
               <dt>Price</dt>
               <dd>${escapeHtml(price)}</dd>
-            </div>
-            <div>
-              <dt>Image URL</dt>
-              <dd>${imageLink}</dd>
-            </div>
-            <div>
-              <dt>Latitude</dt>
-              <dd>${event.latitude !== null && event.latitude !== undefined
-                ? escapeHtml(event.latitude)
-                : 'Not provided'}</dd>
-            </div>
-            <div>
-              <dt>Longitude</dt>
-              <dd>${event.longitude !== null && event.longitude !== undefined
-                ? escapeHtml(event.longitude)
-                : 'Not provided'}</dd>
-            </div>
-            <div>
-              <dt>Image theme</dt>
-              <dd>${escapeHtml(event.image_theme || 'sunset')}</dd>
             </div>
             <div>
               <dt>Created</dt>

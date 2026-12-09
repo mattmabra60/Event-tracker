@@ -22,6 +22,15 @@ create table if not exists public.events (
   image_theme text not null default 'sunset',
   latitude double precision,
   longitude double precision,
+  schedule_type text not null default 'one_time',
+  recurrence_frequency text,
+  recurrence_days smallint[] not null default '{}',
+  recurrence_day_of_month smallint,
+  recurrence_month smallint,
+  availability_start date,
+  availability_end date,
+  open_time time,
+  close_time time,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   constraint events_title_starts_at_key unique (title, starts_at),
@@ -33,8 +42,18 @@ alter table public.events add column if not exists ends_at timestamptz;
 alter table public.events add column if not exists image_url text;
 alter table public.events add column if not exists image_theme text not null default 'sunset';
 alter table public.events add column if not exists created_by uuid references auth.users(id) on delete set null;
+alter table public.events add column if not exists schedule_type text not null default 'one_time';
+alter table public.events add column if not exists recurrence_frequency text;
+alter table public.events add column if not exists recurrence_days smallint[] not null default '{}';
+alter table public.events add column if not exists recurrence_day_of_month smallint;
+alter table public.events add column if not exists recurrence_month smallint;
+alter table public.events add column if not exists availability_start date;
+alter table public.events add column if not exists availability_end date;
+alter table public.events add column if not exists open_time time;
+alter table public.events add column if not exists close_time time;
 
 
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -54,12 +73,43 @@ begin
       add constraint events_end_after_start_check
       check (ends_at is null or ends_at >= starts_at);
   end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'events_schedule_type_check'
+      and conrelid = 'public.events'::regclass
+  ) then
+    alter table public.events
+      add constraint events_schedule_type_check
+      check (schedule_type in ('one_time', 'ongoing', 'recurring'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'events_recurrence_frequency_check'
+      and conrelid = 'public.events'::regclass
+  ) then
+    alter table public.events
+      add constraint events_recurrence_frequency_check
+      check (recurrence_frequency is null or recurrence_frequency in ('week', 'month', 'year'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'events_availability_window_check'
+      and conrelid = 'public.events'::regclass
+  ) then
+    alter table public.events
+      add constraint events_availability_window_check
+      check (availability_end is null or availability_start is null or availability_end >= availability_start);
+  end if;
 end;
 $$;
 
 create index if not exists events_starts_at_idx on public.events (starts_at);
 create index if not exists events_category_idx on public.events (category);
 create index if not exists events_created_by_idx on public.events (created_by);
+create index if not exists events_schedule_type_idx on public.events (schedule_type);
 
 -- Private profile data associated with a Supabase Auth user.
 create table if not exists public.profiles (
@@ -141,8 +191,9 @@ create index if not exists event_attendance_event_id_idx on public.event_attenda
 
 -- Events are intentionally not seeded. Add them through the administrator UI.
 
--- Delete events once their end time has been more than 30 days in the past.
--- If an event has no end time, its start time is used instead.
+-- Delete one-time events once their end time has been more than 30 days in
+-- the past. Ongoing events use their availability end date, while recurring
+-- events are retained until their optional recurrence end date.
 create or replace function public.delete_expired_events()
 returns integer
 language plpgsql
@@ -156,18 +207,39 @@ begin
   where event_id in (
     select id
     from public.events
-    where coalesce(ends_at, starts_at) < now() - interval '30 days'
+    where (
+      (schedule_type = 'one_time' and coalesce(ends_at, starts_at) < now() - interval '30 days')
+      or (schedule_type = 'ongoing' and availability_end is not null and availability_end < current_date - 30)
+      or (schedule_type = 'recurring' and ends_at is not null and ends_at < now() - interval '30 days')
+    )
   );
 
   delete from public.event_attendance
   where event_id in (
     select id
     from public.events
-    where coalesce(ends_at, starts_at) < now() - interval '30 days'
+    where (
+      (schedule_type = 'one_time' and coalesce(ends_at, starts_at) < now() - interval '30 days')
+      or (schedule_type = 'ongoing' and availability_end is not null and availability_end < current_date - 30)
+      or (schedule_type = 'recurring' and ends_at is not null and ends_at < now() - interval '30 days')
+    )
   );
 
   delete from public.events
-  where coalesce(ends_at, starts_at) < now() - interval '30 days';
+  where (
+    schedule_type = 'one_time'
+    and coalesce(ends_at, starts_at) < now() - interval '30 days'
+  )
+  or (
+    schedule_type = 'ongoing'
+    and availability_end is not null
+    and availability_end < current_date - 30
+  )
+  or (
+    schedule_type = 'recurring'
+    and ends_at is not null
+    and ends_at < now() - interval '30 days'
+  );
 
   get diagnostics deleted_count = row_count;
   return deleted_count;

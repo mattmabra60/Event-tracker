@@ -4,13 +4,21 @@ import { appState } from './state.js';
 import { eventDetailsModalMarkup } from './templates.js';
 import { safeExternalUrl } from './utils.js';
 
+const MODAL_EXIT_DURATION = 360;
+
 // Close the event details dialog and restore page interaction.
 export function closeEventDetails() {
   const modal = document.querySelector('#event-details-modal');
-  if (!modal) return;
-  modal.hidden = true;
-  modal.setAttribute('aria-hidden', 'true');
-  document.body.classList.remove('details-modal-open');
+  if (!modal || modal.hidden || modal.classList.contains('is-closing')) return;
+
+  modal.classList.add('is-closing');
+  modal.closeTimer = window.setTimeout(() => {
+    modal.hidden = true;
+    modal.setAttribute('aria-hidden', 'true');
+    modal.classList.remove('is-closing');
+    document.body.classList.remove('details-modal-open');
+    modal.closeTimer = null;
+  }, MODAL_EXIT_DURATION);
 }
 
 // Open the details dialog for an event in the current application state.
@@ -18,7 +26,9 @@ export function openEventDetails(eventId) {
   const event = appState.events.find(item => String(item.id) === String(eventId));
   if (!event) return;
 
-  document.querySelector('#event-details-modal')?.remove();
+  const existingModal = document.querySelector('#event-details-modal');
+  if (existingModal?.closeTimer) window.clearTimeout(existingModal.closeTimer);
+  existingModal?.remove();
   document.body.insertAdjacentHTML('beforeend', eventDetailsModalMarkup(event));
 
   const modal = document.querySelector('#event-details-modal');
