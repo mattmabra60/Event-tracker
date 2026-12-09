@@ -874,8 +874,8 @@ h1 em,
   overflow-x: auto;
   margin: -10px -14px 0;
   padding: 18px 18px 34px;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: 18px;
+  overscroll-behavior-x: contain;
+  scroll-behavior: auto;
   scrollbar-width: none;
 }
 
@@ -889,19 +889,28 @@ h1 em,
   min-width: 0;
   flex: 0 0 clamp(280px, 31vw, 348px);
   overflow: hidden;
-  scroll-snap-align: start;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
-  transition: border-color 0.32s ease, box-shadow 0.32s ease, transform 0.32s ease;
+  transition: border-color 0.32s ease, box-shadow 0.32s ease;
 }
 
 .event-card:hover {
   border-color: rgba(23, 105, 255, 0.22);
   box-shadow: var(--shadow-md);
-  transform: translateY(-5px);
+}
+
+/* Keep hover effects from making individual cards appear to move separately. */
+.event-grid.is-scrolling .event-card,
+.event-grid.is-scrolling .event-card:hover {
+  transform: none;
+  transition: none;
+}
+
+.event-grid.is-scrolling .save-button:hover {
+  transform: none;
 }
 
 .event-image {

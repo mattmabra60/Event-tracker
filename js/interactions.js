@@ -24,6 +24,8 @@ import { renderMap } from './map.js';
 import { openEventDetails } from './event-details.js';
 import { getCurrentPagePath, normalizeUsername } from './utils.js';
 
+let carouselAnimationFrame = null;
+
 // Open or close the mobile navigation menu.
 function toggleMobileMenu() {
   const header = document.querySelector('.mobile-header');
@@ -39,6 +41,46 @@ function toggleMobileMenu() {
   }
 
   menu.classList.toggle('is-open');
+}
+
+// Move the homepage carousel by exactly one card as a single smooth scroll.
+function scrollEventCarousel(direction) {
+  const grid = document.querySelector('#event-grid');
+  const firstCard = grid?.querySelector('.event-card');
+  if (!grid || !firstCard || carouselAnimationFrame) return;
+
+  const styles = window.getComputedStyle(grid);
+  const gap = Number.parseFloat(styles.columnGap || styles.gap) || 0;
+  const step = firstCard.getBoundingClientRect().width + gap;
+  const maxScroll = Math.max(0, grid.scrollWidth - grid.clientWidth);
+  const currentPosition = grid.scrollLeft;
+  const nextPosition = Math.min(
+    maxScroll,
+    Math.max(0, currentPosition + direction * step)
+  );
+  if (Math.abs(nextPosition - currentPosition) < 1) return;
+
+  const startPosition = currentPosition;
+  const startTime = performance.now();
+  const duration = 480;
+  grid.classList.add('is-scrolling');
+
+  const animate = timestamp => {
+    const progress = Math.min(1, (timestamp - startTime) / duration);
+    const easedProgress = 1 - Math.pow(1 - progress, 3);
+    grid.scrollLeft = startPosition + (nextPosition - startPosition) * easedProgress;
+
+    if (progress < 1) {
+      carouselAnimationFrame = window.requestAnimationFrame(animate);
+      return;
+    }
+
+    grid.scrollLeft = nextPosition;
+    grid.classList.remove('is-scrolling');
+    carouselAnimationFrame = null;
+  };
+
+  carouselAnimationFrame = window.requestAnimationFrame(animate);
 }
 
 // Redirect signed-out users to auth with the current page as the return path.
@@ -191,11 +233,11 @@ export function wireInteractions() {
   document.addEventListener('click', handleDocumentClick);
 
   document.querySelector('[data-carousel-prev]')?.addEventListener('click', () => {
-    document.querySelector('#event-grid')?.scrollBy({ left: -360, behavior: 'smooth' });
+    scrollEventCarousel(-1);
   });
 
   document.querySelector('[data-carousel-next]')?.addEventListener('click', () => {
-    document.querySelector('#event-grid')?.scrollBy({ left: 360, behavior: 'smooth' });
+    scrollEventCarousel(1);
   });
 
   document.querySelector('#event-search')?.addEventListener('input', event => {
